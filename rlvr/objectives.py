@@ -1,5 +1,8 @@
 """Scalar exercises for grouped policy objectives."""
 
+import math
+import statistics
+
 
 def group_advantages(rewards: list[float], G: int, scale: str = "group",
                      eps: float = 1e-4) -> tuple[list[float], float]:
@@ -26,7 +29,24 @@ def group_advantages(rewards: list[float], G: int, scale: str = "group",
     #        mẫu số: group -> std_g + eps, batch -> batch_std + eps, none -> 1
     #        advantage_i = (r_i - mean_g) / mẫu số   (mẫu số = 0 -> 0)
     # 4. return (advantages, số nhóm zero-std / số nhóm)
-    raise NotImplementedError("TODO CP2: group_advantages")
+    if (not isinstance(rewards, list) or type(G) is not int or G < 1 or len(rewards) % G
+            or scale not in ("group", "batch", "none") or isinstance(eps, bool)
+            or not isinstance(eps, (int, float)) or not math.isfinite(eps) or eps < 0
+            or any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in rewards)):
+        raise ValueError("Tham số advantage không hợp lệ.")
+    if not rewards:
+        return [], 0.0
+    batch_std = statistics.stdev(rewards) if len(rewards) > 1 else 0.0
+    values, zero = [], 0
+    for offset in range(0, len(rewards), G):
+        group = rewards[offset:offset + G]
+        average = sum(group) / G
+        std = statistics.stdev(group) if len(group) > 1 else 0.0
+        denominator_std = batch_std if scale == "batch" else std
+        zero += denominator_std <= 1e-8
+        denominator = 1 if scale == "none" else denominator_std + eps
+        values.extend((item - average) / denominator if denominator else 0.0 for item in group)
+    return values, zero / (len(rewards) // G)
 
 
 def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
@@ -43,7 +63,11 @@ def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
     # 1. Kiểm tra miền -> ValueError. eps_high None -> dùng eps_low.
     # 2. clipped = clamp(ratio, 1 - eps_low, 1 + eps_high)
     # 3. return -min(ratio * adv, clipped * adv)
-    raise NotImplementedError("TODO CP2: clipped_token_loss")
+    values = (ratio, adv, eps_low, eps_low if eps_high is None else eps_high)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values) or ratio < 0 or eps_low < 0 or values[3] < 0:
+        raise ValueError("Tham số clip không hợp lệ.")
+    clipped = min(1 + values[3], max(1 - eps_low, ratio))
+    return -min(ratio * adv, clipped * adv)
 
 
 def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_type: str) -> float:
@@ -63,4 +87,21 @@ def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_typ
     # 2. kept_i = các token loss của completion i có mask = 1
     # 3. grpo: trung bình mỗi completion (rỗng -> 0), rồi trung bình các completion
     #    dapo: tổng mọi token giữ lại / tổng số token giữ lại (0 token -> 0.0)
-    raise NotImplementedError("TODO CP2: aggregate_loss")
+    if not isinstance(per_token, list) or not isinstance(mask, list) or len(per_token) != len(mask) or loss_type not in ("grpo", "dapo"):
+        raise ValueError("Batch loss sai cấu trúc.")
+    completion_means, total, count = [], 0.0, 0
+    for losses, tokens in zip(per_token, mask):
+        if not isinstance(losses, list) or not isinstance(tokens, list) or len(losses) != len(tokens):
+            raise ValueError("Mask và loss phải cùng hình dạng.")
+        kept = []
+        for loss, enabled in zip(losses, tokens):
+            if isinstance(loss, bool) or not isinstance(loss, (int, float)) or not math.isfinite(loss) or type(enabled) is not int or enabled not in (0, 1):
+                raise ValueError("Loss hoặc mask không hợp lệ.")
+            if enabled:
+                kept.append(loss)
+        completion_means.append(sum(kept) / len(kept) if kept else 0.0)
+        total += sum(kept)
+        count += len(kept)
+    if loss_type == "grpo":
+        return sum(completion_means) / len(completion_means) if completion_means else 0.0
+    return total / count if count else 0.0
