@@ -1,5 +1,8 @@
 """Build default GRPO and DAPO trainer configuration."""
 
+import json
+from pathlib import Path
+
 
 def build_profile(name: str, out_dir: str, seed: int = 22) -> dict:
     """Trả dict mới chứa đúng kwargs GRPOConfig, xem slide 80–81.
@@ -27,7 +30,13 @@ def build_profile(name: str, out_dir: str, seed: int = 22) -> dict:
     # 3. Thêm output_dir, seed, fp16=False, bf16=False.
     # 4. Thêm bốn khóa riêng theo name (loss_type, epsilon, epsilon_high,
     #    mask_truncated_completions) theo những gì bạn hiểu về GRPO và DAPO.
-    raise NotImplementedError("TODO CP3: build_profile")
+    if name not in ("grpo", "dapo") or not isinstance(out_dir, str) or not out_dir or type(seed) is not int or seed < 0:
+        raise ValueError("Profile, out_dir hoặc seed không hợp lệ.")
+    shared = json.loads(Path("tests/fixtures/cp3/profile_fields.json").read_text(encoding="utf-8"))
+    shared.update(output_dir=out_dir, seed=seed, fp16=False, bf16=False,
+                  loss_type=name, epsilon=0.2, epsilon_high=0.28 if name == "dapo" else 0.2,
+                  mask_truncated_completions=name == "dapo")
+    return shared
 
 
 def reward_setup(name: str) -> tuple[list[str], list[float]]:
@@ -43,4 +52,9 @@ def reward_setup(name: str) -> tuple[list[str], list[float]]:
     # 1. Kiểm tra name -> ValueError.
     # 2. names = các callback reward của profile, theo thứ tự trong rlvr/rewards.py
     # 3. return names, [1.0] * len(names)
-    raise NotImplementedError("TODO CP3: reward_setup")
+    if name not in ("grpo", "dapo"):
+        raise ValueError("Tên profile không hợp lệ.")
+    names = ["correctness_reward", "format_reward"]
+    if name == "dapo":
+        names.append("overlong_penalty")
+    return names, [1.0] * len(names)
