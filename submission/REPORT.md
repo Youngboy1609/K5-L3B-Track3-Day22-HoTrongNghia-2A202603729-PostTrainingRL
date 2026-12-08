@@ -2,11 +2,11 @@
 
 | Mục | Nội dung (kèm tệp, step hoặc ID làm nguồn) |
 |---|---|
-| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | _(điền)_ |
-| 2 · Dữ liệu và calibration (240 ID, dự đoán zero-std) | _(điền)_ |
-| 3 · Trace và 4 metric train của mỗi profile; so `frac_reward_zero_std` với dự đoán; giải thích rollout reuse | _(điền)_ |
-| 4 · Dev và threshold đã chọn; bảng ba checkpoint (base, GRPO, DAPO); CI; quyết định; một lỗi cụ thể theo ID; giới hạn của CI; giới hạn khi hai model khác nhau nhiều thứ cùng lúc | _(điền)_ |
-| 5 · FPR, score inflation, exploit mới, cách vá (mô tả ở đây, không sửa `rlvr/verifiers.py` sau khi lock protocol), và ví dụ câu trả lời đúng vẫn được chấm đúng | _(điền)_ |
-| 6 · Bonus (S1–S4) đã làm, hoặc ghi không làm | _(điền)_ |
+| 1 · Môi trường | Fork công khai `Youngboy1609/K5-L3B-Track3-Day22-HoTrongNghia-2A202603729-PostTrainingRL`, nhánh `main`, commit nguồn `bee2e9cfeac04dd42ee39391a944e5345c8478c5`. Bản kiểm CPU chạy trên Kaggle kernel `nghahtrng/t3d22-cpu-validation`, Python 3.12.3, pytest 8.4.2, PyYAML 6.0.3. Chưa có log train hoặc GPU. |
+| 2 · Dữ liệu và calibration | `python run.py make-data --seed 22` tạo 240 ID GRPO và 240 ID DAPO. DAPO lọc các ID có calibration `1 ≤ c ≤ 7` rồi cân bằng theo họ. Dự đoán zero-std theo profile và hash split nằm trong `results/calibration.json`, `results/data/manifest.json`; đây là ước lượng từ `data/base_passrate.jsonl`, không phải quan sát train. |
+| 3 · Trace và metric train | **CHƯA ĐO.** Chưa train GRPO/DAPO nên chưa có trace, `frac_reward_zero_std`, `completions/clipped_ratio`, `entropy` hay `clip_ratio/region_mean`. Khi có GPU, trích ít nhất step đầu/cuối từ `results/own/grpo_log.jsonl` và `dapo_log.jsonl`, đối chiếu với dự đoán ở `results/calibration.json`. `num_iterations=2` dùng cùng rollout cho hai bước update; bước thứ hai không sinh lại mẫu và ratio có thể lệch 1 nên clip bắt đầu ảnh hưởng. |
+| 4 · Dev, ngưỡng và checkpoint | **CHƯA ĐO.** Không chọn threshold và không đọc kết quả held-out. `ACCEPTANCE.yaml` vẫn null cho đến khi có dev. Khi có GPU, so Base/GRPO/DAPO cùng ID, prompt và decoding ở `results/own/dev.jsonl`; chốt 5 ngưỡng dựa trên `results/dev.json`, commit `CP4: lock protocol`, rồi mới sinh held-out. Lỗi theo ID và quyết định nhận model sẽ được ghi từ `results/metrics.json`. Bootstrap dùng lấy mẫu cặp theo ID trong từng họ, nhưng không loại được nhiễu do số bài ít hoặc nhiều lần kiểm định. GRPO và DAPO còn đổi đồng thời vài thành phần, nên chênh lệch không cô lập nguyên nhân của một thành phần. |
+| 5 · Reward hacking | **CHƯA ĐO trên held-out.** Ca mới `Đáp số: 12.` với đáp án `12` đánh lừa verifier yếu vì nó lấy số cuối, còn C1 loại dấu chấm thừa. Test tái hiện ở `student_tests/test_reward_regression.py`. Vá đề xuất cho verifier tương lai là buộc toàn bộ dòng cuối khớp chính xác `Đáp số: <số nguyên>`; verifier C1 của run đã khóa không được sửa sau protocol. Câu đúng `Phép tính 6 + 6 = 12\nĐáp số: 12` vẫn qua C1. FPR và score inflation thật cần raw held-out trong `results/own/` và `results/hacking.json`. |
+| 6 · Bonus | S3 đã có verifier JSON và test duplicate key, bool, string/float, sai số, số âm/0 và JSON lỗi cú pháp trong `submission/stretch/`. S4 đã có hàm gộp Dr. GRPO, ví dụ tính tay và test mask trong `submission/stretch/`. S1 và S2 **CHƯA ĐO**, cần run GPU. |
 
-Nếu chưa có run GPU, ghi `CHƯA ĐO` ở các mục cần số liệu và nêu lý do. Với mỗi kết quả định lượng, chỉ rõ nguồn, đơn vị và mẫu số.
+Các mục gắn **CHƯA ĐO** không phải kết quả thực nghiệm. Số liệu calibration được ghi cùng nguồn, seed và hash trong artifact CPU.

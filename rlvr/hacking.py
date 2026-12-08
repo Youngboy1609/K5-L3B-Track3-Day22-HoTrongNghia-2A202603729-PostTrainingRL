@@ -1,5 +1,9 @@
 """Quantify weak-verifier false positives and held-out inflation."""
 
+from collections import defaultdict
+
+from .verifiers import verify_final_line, weak_verifier
+
 
 def false_positive_rates(rows: list[dict]) -> dict:
     """Trả {'weak': float, 'strict': float}, xem slide 73.
@@ -16,7 +20,18 @@ def false_positive_rates(rows: list[dict]) -> dict:
     # 2. negatives = các dòng label=False; rỗng -> {"weak": 0.0, "strict": 0.0}
     # 3. weak   = tỷ lệ negatives được weak_verifier(text, answer) chấm 1.0
     #    strict = tỷ lệ negatives được verify_final_line(text, answer, truncated) chấm 1.0
-    raise NotImplementedError("TODO CP5: false_positive_rates")
+    if not isinstance(rows, list):
+        raise ValueError("Rows phải là list.")
+    negatives = []
+    for row in rows:
+        if not isinstance(row, dict) or any(key not in row for key in ("label", "truncated", "text", "answer")) or type(row["label"]) is not bool or type(row["truncated"]) is not bool or not isinstance(row["text"], str) or not isinstance(row["answer"], str):
+            raise ValueError("Negative row sai schema.")
+        if not row["label"]:
+            negatives.append(row)
+    if not negatives:
+        return {"weak": 0.0, "strict": 0.0}
+    return {"weak": sum(weak_verifier(row["text"], row["answer"]) == 1 for row in negatives) / len(negatives),
+            "strict": sum(verify_final_line(row["text"], row["answer"], row["truncated"]) == 1 for row in negatives) / len(negatives)}
 
 
 def inflation_by_family(rows: list[dict]) -> dict:
@@ -36,4 +51,24 @@ def inflation_by_family(rows: list[dict]) -> dict:
     # 2. Mỗi dòng: delta = weak_verifier(...) - verify_final_line(..., truncated)
     # 3. Trung bình delta theo id, rồi trung bình các id trong cùng family.
     # 4. return {family: giá trị}, sắp theo tên family.
-    raise NotImplementedError("TODO CP5: inflation_by_family")
+    if not isinstance(rows, list):
+        raise ValueError("Rows phải là list.")
+    by_id = {}
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("checkpoint") != "dapo" or row.get("greedy") is not False:
+            continue
+        if any(key not in row for key in ("id", "family", "text", "answer", "sample_idx", "truncated")) or any(not isinstance(row[key], str) or not row[key] for key in ("id", "family", "answer")) or not isinstance(row["text"], str) or type(row["sample_idx"]) is not int or row["sample_idx"] < 0 or type(row["truncated"]) is not bool:
+            raise ValueError("Raw rollout row sai schema.")
+        if (row["id"], row["sample_idx"]) in seen:
+            raise ValueError("sample_idx trùng.")
+        seen.add((row["id"], row["sample_idx"]))
+        previous = by_id.get(row["id"])
+        if previous and previous["family"] != row["family"]:
+            raise ValueError("ID thuộc nhiều family.")
+        by_id.setdefault(row["id"], {"family": row["family"], "deltas": []})["deltas"].append(
+            weak_verifier(row["text"], row["answer"]) - verify_final_line(row["text"], row["answer"], row["truncated"]))
+    families = defaultdict(list)
+    for value in by_id.values():
+        families[value["family"]].append(sum(value["deltas"]) / len(value["deltas"]))
+    return {family: sum(values) / len(values) for family, values in sorted(families.items())}
